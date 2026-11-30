@@ -1,3 +1,4 @@
+
 name: Build TabungKu APK
 
 on:
@@ -11,27 +12,79 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Extract source
         run: unzip -q TabungKu_Flutter_Android.zip -d extracted
+
       - name: Prepare Android project
         working-directory: extracted/TabungKu
         run: flutter create . --platforms=android
+
+      - name: Enable Java desugaring
+        working-directory: extracted/TabungKu
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/app/build.gradle.kts")
+          kts = p.exists()
+
+          if not kts:
+              p = Path("android/app/build.gradle")
+
+          s = p.read_text()
+
+          if kts:
+              if "isCoreLibraryDesugaringEnabled" not in s:
+                  s = s.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                      1
+                  )
+              if "coreLibraryDesugaring(" not in s:
+                  s = s.replace(
+                      "dependencies {",
+                      'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                      1
+                  )
+          else:
+              if "coreLibraryDesugaringEnabled" not in s:
+                  s = s.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        coreLibraryDesugaringEnabled true",
+                      1
+                  )
+              if "coreLibraryDesugaring " not in s:
+                  s = s.replace(
+                      "dependencies {",
+                      "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
+                      1
+                  )
+
+          p.write_text(s)
+          print("Java desugaring enabled:", p)
+          PY
+
       - name: Get dependencies
         working-directory: extracted/TabungKu
         run: flutter pub get
+
       - name: Build APK
         working-directory: extracted/TabungKu
         run: flutter build apk --release
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
